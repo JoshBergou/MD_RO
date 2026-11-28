@@ -1,28 +1,57 @@
-# Mod reference
+# How companions fight: strategies
 
-**New to modding?** Start with the tutorials. They are shorter, and they walk
-through a working mod step by step:
+A recruited companion normally casts from its class's skill list in rotation,
+whatever it is fighting. A mod can give it a **plan** instead: rules for a
+particular monster (or any boss, or a kind of monster), job and build, in a table
+the population engine reads, `db/population_strategy.yml`. Each plan can be a
+small state machine with phases. Plans from several mods combine, so one mod can
+teach roles and another a particular boss.
 
-| | |
+By default only recruited companions use plans. A plan marked `For: shells` or
+`For: all` is used by the AI characters around the world as well. With no plans
+loaded the engine behaves exactly as before; it ships the table empty.
+
+## The pages
+
+| Page | For |
 |---|---|
-| [Getting started](tutorials/gettingstarted.md) | a first mod in ten minutes: the mods folder, an NPC, switching it on, and what to check when nothing happens |
-| [Adding a `@give` command](tutorials/giveguide.md) | a chat command from one script: reading what the player typed, looking up items, and who may use it |
+| [Guide](guide.md) | building a plan step by step, from one rule to a state machine |
+| [Team play](team.md) | how a party's plans fit together: layers, roles, priorities, coordination, with the Phreeoni fight as the worked example |
+| [Cookbook](cookbook.md) | short recipes by goal: heal whoever is hit, kite round the healer, bolts by element, phases, signals ... |
+| [Reference](reference.md) | every key, event, selector and condition, with an index at the top |
+| [FAQ](faq.md) | when a rule doesn't fire, a companion stays behind, the healer doesn't revive ... |
 
-[Making mods](../MODDING.md) is the full reference. It covers the whole
-mod format: `db/`, `npc/`, `conf/`, `data/`, `System/`, `client/`, and how to
-install, test and share one.
+New to it: read the guide, then copy from the cookbook. Designing a boss fight:
+team play. Looking something up: the reference.
 
-These pages go deeper on parts of the server that need more than a paragraph,
-and that nobody would find by guessing:
+## How a turn works, in short
 
-| | |
-|---|---|
-| [Adding a mod to the registry](../MOD_REGISTRY.md) | putting a mod in the registry so the app can find and install it: files in this repository or your own repository with releases, `mod.json`, cutting a release, updates, and what a reviewer reads for ([short version](publishing.md)) |
-| [The map editor](MAP_EDITOR.md) | Settings → Tools → Map editor: making a map, or changing one of the client's, as a mod — ground, textures, walkability, water, light, models, NPCs, warps, monsters, sky and music — then Test in game. AI agents can drive it too (`ragnarok-map`, MCP) |
-| [The GRF browser](GRF_BROWSER.md) | Settings → Tools → GRF browser: every file in your client's GRFs, previewed (sprites animated, pictures, palettes, text, sounds) and copied into a mod; sprites, pictures and palettes out as PNGs for any image editor and back in the client's format |
-| [Custom maps](CUSTOM_MAPS.md) | a map that is in nobody's GRF: the files, how the server side is done for you, making the geometry, its sky, weather and music, and getting players there |
-| [Custom quests](CUSTOM_QUESTS.md) | a quest in the game's own quest log: kill counters the server keeps, the quest window's text, icons over the NPC, choosing a quest id, and what the quest system cannot do |
-| [Custom achievements](CUSTOM_ACHIEVEMENTS.md) | an achievement in the game's own achievement window: what completes it on the server, its tab and text in the window, rewards and titles, choosing an id, and the traps between the files |
-| [New skills, passives and statuses](CUSTOM_SKILLS.md) | a class rework from a mod folder: skills of the mod's own, passive or used, a job learns; stock skills taken away without costing players their points; buffs and debuffs with stacks; combo windows; and the client's four skill tables |
-| [Monster looks](MONSTER_LOOKS.md) | one monster that looks different from the rest of its kind, with nothing changed but a mod: another sprite, half or one and a half times the size, a hat effect, status colours, which of them players arriving later still see, and every hat effect with what the client draws for it |
-| [Where the AI characters go](ai-characters.md) | the population engine's spawn table: adding maps to it, replacing it, and the eight tables that still cannot be modded |
+Ten times a second, a companion in a fight:
+
+1. collects every plan that matches: the monster it fights, an encounter boss
+   near it, that monster's kind, any boss near it, every fight; its job, family,
+   1st class, every job; the builds it qualifies for;
+2. goes down all their rules by priority and does what the **first rule that
+   applies** says: a cast, a move, standing still;
+3. if no rule acted, takes its ordinary turn (rotation, heals, buffs, plain
+   attacks, following its owner), limited by the plans' `Rotation`, `Allow`,
+   `Ban` and `Attack`.
+
+Nothing is random: the same situation always gives the same decision.
+
+## The example mods
+
+- [`examples/mods/companion-roles`](../../../examples/mods/companion-roles): what each
+  kind of companion does at any boss and in every fight. A Priest heals, walls,
+  revives and cures; casters keep their distance and pick bolts by element; melee
+  focuses the boss and kites round the healer. Plus undead, demons and ghosts.
+- [`examples/mods/companion-tactics`](../../../examples/mods/companion-tactics):
+  particular bosses on top. Phreeoni's phases, which a party of a Priest, a
+  Wizard and an Assassin has beaten, and Monk and Ninja builds against the
+  Stalactic Golem.
+
+## See also
+
+- [Companion development notes](../../COMPANION_DEVELOPMENT.md): where the engine
+  calls into the strategy module, and what the playtests taught about the engine.
+- [Roadmap](../../COMPANION_STRATEGY_ROADMAP.md): what comes next.

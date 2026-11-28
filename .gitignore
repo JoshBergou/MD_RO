@@ -1,0 +1,71 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+npm-debug.log*
+.env
+.env.local
+
+# Rust / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# Build output
+dist/
+build/
+*.app
+*.dmg
+
+# Vendored upstreams (fetched by scripts/bootstrap.sh, never committed)
+/vendor/
+
+# Runtime state: generated conf, schema copies, endpoint discovery, settings
+/.ragnarokmac/
+
+# Game assets — copyrighted by Gravity Co., Ltd. NEVER commit these.
+*.grf
+*.gpf
+resources/
+assets/client/
+DATA.INI
+data.ini
+
+# Runtime state
+.ragnarokmac/
+*.sqlite
+*.log
+
+# Client folders — copyrighted game assets, same rule as *.grf.
+# Root-anchored so they cannot shadow a legitimate src/data/ later.
+/BGM/
+/System/
+/AI/
+/dll_exe/
+/data/
+/client/
+
+# Packaging output and vendored binaries (rebuilt by scripts/package.sh)
+/payload/
+/bin/
+/vendor/node/
+
+# Electron shell
+/node_modules/
+/dist/electron/
+
+# Local gameplay screenshots, traces and baseline client builds.
+/artifacts/
+
+# The supervisor crate build output.
+stack/target/
+
+# Fetched by scripts/package.sh for the Windows installer (25 MB, Microsoft's binary)
+/electron/vc_redist.x64.exe
+
+# IntelliJ Idea
+.idea
+
+# Editor settings are per person, not per repo.
+/.vscode/
