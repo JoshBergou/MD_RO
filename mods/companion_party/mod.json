@@ -1,0 +1,316 @@
+{
+  "name": "companion-party-overhaul",
+  "version": "3.14.6",
+  "author": "Always",
+  "description": "Your companions as a real party of people who live in this world with you. Companion Life and Companion Tactics in one. How they fight: each class in its part, the way players play: auto-attacks normally and SP saved for the bad moments, healers that heal the right one at the right time, casters that freeze and burst, the back line protected, with orders in party chat and the items you give them. How they grow: builds like real players, gear refined as they level, transcendent when you are. How they live: they talk (greetings, reactions, callouts, about 200 conversations that grow from strangers to close friends), remember your adventures, stand around loosely between fights, look around, and sit beside the one they feel closest to. A Companions window (Alt+N) shows their status, one-click orders (stance, focus, tasks: follow, stand by, hunt or find the MVP, camp, Warp Portal, appraise and repair), your bonds with each of them (tiers that grow into small perks), bags (with a weight bar and a restock list they shop for in town), the gear you gave and their colours, and a Loot tab: the party purse and the party bag, where everything they find on your trips goes. When they speak, their class portrait slides in with the line in a speech bubble. Options are grouped in the Settings window.",
+  "requires": { "app": ">=1.7.8", "era": "any" },
+  "tags": ["companions", "population", "combat", "dialogue", "immersion"],
+  "settingsPage": "settings/index.html",
+  "settings": [
+    {
+      "key": "spacing_close",
+      "type": "boolean",
+      "default": false,
+      "label": "Party spacing: Close",
+      "description": "Between fights they stand within 2 cells of you and follow once you are 3 away. Pick one spacing in the Settings window; none = the game's own tight follow. Changing this restarts the server."
+    },
+    {
+      "key": "spacing_normal",
+      "type": "boolean",
+      "default": true,
+      "label": "Party spacing: Normal",
+      "description": "Between fights they stand within 4 cells of you and follow once you are 5 away. Changing this restarts the server."
+    },
+    {
+      "key": "spacing_far",
+      "type": "boolean",
+      "default": false,
+      "label": "Party spacing: Far",
+      "description": "Between fights they stand within 6 cells of you and follow once you are 7 away. Changing this restarts the server."
+    },
+    {
+      "key": "look_around",
+      "type": "boolean",
+      "default": true,
+      "label": "They look around while you wait",
+      "description": "While you stand still and nothing is fighting, every 12-30 seconds one companion strolls a few steps to another spot near you, as people do. Archers, hunters, bards, dancers and gunslingers walk a patrol lap around the party instead, rest, and go round again."
+    },
+    {
+      "key": "idle_sit",
+      "type": "boolean",
+      "default": true,
+      "label": "Sit down when you wait",
+      "description": "After a minute with no monster in sight (three for the scouts), each walks over to the one it's most comfortable with (you, or a friend) and sits facing them. Once they've sat a while, one now and then gets up to look around or shift spot. They get up when a monster shows up or you walk off, and sit again once you've stood still a few seconds. Changing this restarts the server."
+    },
+    {
+      "key": "campfire",
+      "type": "boolean",
+      "default": true,
+      "label": "Campfire nights",
+      "description": "They make camp on their own once you stand still 5 minutes, or on \"make camp\" (Orders tab or party chat). A bonfire, campfire talks, a meal from food in your bags (a 30-minute party buff), and Well Rested (+10% base EXP, faster regen) after 5+ minutes. Walking away or \"time to go\" puts it out. Changing this restarts the server."
+    },
+    {
+      "key": "pets",
+      "type": "boolean",
+      "default": true,
+      "label": "Companion pets",
+      "description": "Switch Pet on for a companion in the Bag tab and it brings its class's classic pet (Hunter: Baby Desert Wolf, Priest: Lunatic...). Loyal, no care; it follows, joins fights, can't be hurt, comes back after warps. Say \"show me your pets\" in party chat. Changing this restarts the server."
+    },
+    {
+      "key": "pet_strength",
+      "type": "number",
+      "default": 100,
+      "min": 10,
+      "max": 200,
+      "label": "Pet strength (%)",
+      "description": "How hard pets hit. Every pet is equal: at 100% it hits for about twice its companion's level, once every 1.5 seconds. Changing this restarts the server."
+    },
+    {
+      "key": "party_roles",
+      "type": "boolean",
+      "default": true,
+      "label": "Party roles",
+      "description": "Fights played like players: auto-attacks normally, SP saved for bad moments (3+ monsters, the back line hit, someone under 50%, a boss). Melee kite 3+ round the Priest, archers step back and burst, hunters trap only to guard, casters freeze and burst. Healers: full Heal under 50%, Kyrie the tank, then under 80%. The back line comes first. Changing this restarts the server."
+    },
+    {
+      "key": "chat_orders",
+      "type": "boolean",
+      "default": true,
+      "label": "Orders in party chat",
+      "description": "Type in party chat: \"assist me\"/\"focus\", \"free fight\", \"regroup\", \"heal me\", \"buff me\", \"kyrie me\", \"wall me\", \"land protector\", \"aoe\", \"trap\", \"take a break\", \"let's go\", \"go hunt\" and \"come back\" (roaming needs the app's Companion roaming; add a name for just that one), and \"take us back\" (Warp Portal: home from the hunt, and back again from town). Changing this restarts the server."
+    },
+    {
+      "key": "warp_gem",
+      "type": "boolean",
+      "default": true,
+      "label": "Warp Portal costs a Blue Gemstone",
+      "description": "\"take us back\" in party chat: an Acolyte-line companion opens a Warp Portal home and remembers the spot; in town, the same words go back there. One Blue Gemstone a portal (their bags, then yours). Off: free. Needs Orders in party chat. Changing this restarts the server."
+    },
+    {
+      "key": "use_items",
+      "type": "boolean",
+      "default": true,
+      "label": "Use the items you give them",
+      "description": "Needs Settings > Population > Companion inventory on. They cure poison, silence, blind, curse and confusion (Green Herb, Green Potion, Holy Water, Panacea, Royal Jelly), use Yggdrasil Seed or Berry under 20% HP while hit, revive the fallen (you too) with Yggdrasil Leaves when no Priest can, and drink their class's speed potion near a boss. Cheapest first. Changing this restarts the server."
+    },
+    {
+      "key": "drink_hp",
+      "type": "number",
+      "default": 50,
+      "min": 0,
+      "max": 90,
+      "label": "Drink and eat below HP %",
+      "description": "Needs Companion inventory on. In a fight or while you walk on, under this HP % they use the healing item that fits (potions, herbs, food); under 25% the strongest, Yggdrasil only under 15%; SP under 20%. Healers heal first. A heavy bag never stops them. Standing still, they rest. 0 = the game's own habit only."
+    },
+    {
+      "key": "town_calm",
+      "type": "boolean",
+      "default": true,
+      "label": "No buffing in town",
+      "description": "With no monster in sight (towns, inns) companions don't cast buffs, songs or stances. Once a monster is in sight they buff as usual. Say \"buff\" in party chat to have them buff you anyway. Heals and revives always work. Changing this restarts the server."
+    },
+    {
+      "key": "roam_together",
+      "type": "boolean",
+      "default": true,
+      "label": "Roam as a group",
+      "description": "When you send them hunting (\"go hunt\"), the whole party sticks to the tank and roams as one group: no resting on the way, 3+ on one and it calls for help, the hurt kite round the Priest, and they gather at a fallen one for the revive. Off: each roams on its own. On, the Orders tab switches As a group / Alone in game. Changing this restarts the server."
+    },
+    {
+      "key": "titles",
+      "type": "string",
+      "default": "Boss,Captain,Leader",
+      "max_length": 100,
+      "label": "What companions call you",
+      "description": "One or more titles, separated by commas. Each companion keeps one of them, so some call you Boss and others Captain."
+    },
+    {
+      "key": "everyday_chatter",
+      "type": "boolean",
+      "default": true,
+      "label": "Everyday chatter",
+      "description": "They greet you at login by how long you were away, comment when you enter a town, field or dungeon and when you level up, cheer their own level-ups and job changes, say when they rest and are ready again, notice when you go quiet, talk about the late night or early morning, suggest a break after two hours, and mention what went into the party purse."
+    },
+    {
+      "key": "combat_callouts",
+      "type": "boolean",
+      "default": true,
+      "label": "Combat callouts and emotes",
+      "description": "Battle cries, calls for heals, low SP, big hits, a fallen ally, you in danger, spotting and beating a boss, the undead, bad statuses, thanks for Blessing and Agi Up, broken gear, with RO emotes (HP!, SP!, sweat, tears; at most one every 12 seconds each). Changing this restarts the server."
+    },
+    {
+      "key": "banter_minutes",
+      "type": "number",
+      "default": 4,
+      "min": 0,
+      "max": 60,
+      "label": "Minutes between companion conversations",
+      "description": "Roughly how often companions talk with each other when nothing is going on (or muse to you, if there is only one), varying by 30%. With three or more companions they talk 40% more often, mostly as a group. Topics depend on who's talking, where you are, the hour, a boss just beaten and their memories. 0 turns it off."
+    },
+    {
+      "key": "chat_colour",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 5,
+      "label": "Companion chat colour",
+      "description": "The colour of your companions' lines in the chat box, so they stand out from other players: 0 white (as before), 1 sky blue, 2 mint, 3 gold, 4 pink, 5 lavender. The words over their heads stay white."
+    },
+    {
+      "key": "portraits",
+      "type": "boolean",
+      "default": true,
+      "label": "Portraits when they talk",
+      "description": "When a companion says something, its class portrait slides in at the bottom right with the line in a speech bubble. The next one to speak steps in front and the one before steps back; lines take turns so you can read them, and battle callouts go first. Hidden while an NPC talks to you. Click the bubble to dismiss. Only for classes with a picture."
+    },
+    {
+      "key": "portrait_small_talk",
+      "type": "boolean",
+      "default": true,
+      "label": "Portraits for small talk too",
+      "description": "Off: portraits only for battle callouts and calls for help (their party-chat lines), not for everyday talk."
+    },
+    {
+      "key": "party_frames",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2,
+      "label": "Party frames",
+      "description": "Your companions' portraits with their HP and SP always on screen: 0 Off, 1 a row along the top (right of Basic Info), 2 a column down the left (below it). Drag them to move, drag the corner to resize; click one to open its Bag tab. They flash red under your potion mark."
+    },
+    {
+      "key": "party_frames_size",
+      "type": "number",
+      "default": 100,
+      "min": 60,
+      "max": 160,
+      "label": "Party frame size",
+      "description": "In percent. Dragging the frames' corner in the game changes it too, until you change it here."
+    },
+    {
+      "key": "portrait_speed",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2,
+      "label": "Portrait reading speed",
+      "description": "How long each line stays up: 0 Slow, 1 Normal, 2 Fast."
+    },
+    {
+      "key": "portrait_size",
+      "type": "number",
+      "default": 100,
+      "min": 50,
+      "max": 100,
+      "label": "Portrait size",
+      "description": "In percent of the game's own NPC portraits (320 x 480)."
+    },
+    {
+      "key": "purse_per_level",
+      "type": "number",
+      "default": 2,
+      "min": 0,
+      "max": 50,
+      "label": "Party purse: zeny per monster level, per companion",
+      "description": "Every monster you beat puts this much zeny per monster level into the party purse, for each living companion with you (2 = a level 40 monster with 3 companions adds 240 zeny). The monster's drops still go to you, so this is on top. Take it out (or put zeny in) in the Companions window's Loot tab. It also pays for restocking in town. 0 turns the purse off."
+    },
+    {
+      "key": "loot_finds",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 3,
+      "label": "Loot finds",
+      "description": "A monster the party beats (yours or a companion's) can also turn up one thing from its own drop list, into the party bag (Loot tab, no weight limit): Take it or Sell it into the purse. 0 off, 1 Low (a tenth of its drop rate), 2 Normal (a quarter), 3 Generous (half)."
+    },
+    {
+      "key": "shopping",
+      "type": "number",
+      "default": 2,
+      "min": 0,
+      "max": 2,
+      "label": "Shopping in town",
+      "description": "Back in town from a field or dungeon. 0 Off: no restock. 1 Silent: they restock their lists from the purse. 2 Ask: one asks if the party can go shopping; Yes = they roam the town until you say \"come back\", leave town, or 3 minutes pass, then Fly Wing back with the supplies. Say \"go shopping\" in party chat any time in town."
+    },
+    {
+      "key": "restock_gems",
+      "type": "boolean",
+      "default": false,
+      "label": "Restock gemstones and SP items",
+      "description": "Pre-renewal NPC shops sell only Blue Gemstones and no SP items. On: restock also buys Red and Yellow Gemstones (600 z) and SP items: Grape, Strawberry (200 z), Grape Juice (250), Honey (500), Blue Potion (5,000), Royal Jelly (7,000). An exception to RO's shops. Off: like the original game, you hunt or buy from players."
+    },
+    {
+      "key": "gifts",
+      "type": "boolean",
+      "default": true,
+      "label": "Gifts from companions",
+      "description": "Now and then a companion walks over and gives you something that suits it: potions, gemstones, arrows, Holy Water, a bit of zeny, rarely an Oridecon, a Yggdrasil Leaf or an Old Blue Box, very rarely an Old Card Album. Closer companions give more often; a bigger party, more gifts. Also sometimes after an MVP, a level-up or an anniversary."
+    },
+    {
+      "key": "starter_kit",
+      "type": "boolean",
+      "default": true,
+      "label": "Starter kit for unequipped companions",
+      "description": "A companion drafted with the app's Companions start unequipped (Settings > Population) gets NPC-shop gear for its class and level, once: weapon (with arrows or bullets), hat, armor, shield, garment, shoes. It's yours, like anything you give it: take it back, swap it or sell it. Nothing is ever replaced on its own."
+    },
+    {
+      "key": "memories",
+      "type": "boolean",
+      "default": true,
+      "label": "Memories and bonds",
+      "description": "Each companion remembers your time together: the day and place you met, time spent together, monsters and MVPs beaten together, places seen, gifts, campfire nights. They bring it up now and then and celebrate anniversaries, and it all grows your bond (the Bonds tab): Companion +2% max HP/SP, Trusted better gifts and longer camp meals, Sworn +4%, Kindred +6%. Kept with your character."
+    },
+    {
+      "key": "moments",
+      "type": "boolean",
+      "default": true,
+      "label": "Hey boss moments",
+      "description": "In a calm moment, now and then (every 20-30 minutes at most), a companion comes to ask you something: a party vote, advice, a choice in their life story, or how you are. Your answers grow your bond and they remember them. Needs Memories and bonds."
+    },
+    {
+      "key": "quiz",
+      "type": "number",
+      "default": 12,
+      "min": 0,
+      "max": 60,
+      "label": "Pop quiz",
+      "description": "About this often (minutes, ±25%), in a calm moment, a companion asks you something about the game: a monster nearby, an argument or bet between two of them, and now and then a golden question. Right: 30 Cash Points, bond, and a streak (5 = Old Card Album, 10 = Mystical). 0 turns it off. Needs Memories and bonds."
+    },
+    {
+      "key": "companion_growth",
+      "type": "boolean",
+      "default": true,
+      "label": "Companions grow like players",
+      "description": "Stats like a real player of their class (an Assassin AGI and STR, a Wizard INT and DEX). Worn gear refined as they level: +4 at 40, +5 at 55, +6 at 70, +7 at 85, more past 99 (gear you gave comes back refined). Transcendent when you are, level kept. Broken gear repaired and put back on."
+    },
+    {
+      "key": "companion_return",
+      "type": "boolean",
+      "default": true,
+      "label": "Fallen companions return when you leave the map",
+      "description": "While you stay on the map, a fallen companion stays down until a Priest or a Yggdrasil Leaf brings it back. Once you leave (go back to town, warp, or respawn at your save point), it gets back up with full HP and SP and rejoins you. Fixes the game's bug where it stayed dead until you relogged."
+    },
+    {
+      "key": "companion_announce",
+      "type": "boolean",
+      "default": true,
+      "label": "Tell me how they grow",
+      "description": "A line in your chat box when a companion trains its stats (before and after), gets its gear refined, is reborn, has broken gear repaired, and when one you left behind gets back up and comes after you."
+    },
+    {
+      "key": "window_button",
+      "type": "boolean",
+      "default": true,
+      "label": "Companions button",
+      "description": "A small Companions button on screen (drag it anywhere) that opens the Companions window: everyone's HP, SP, level and state, a Memories tab, a Bag tab (each companion's bag, weight, gear you gave, restock list, outfit and hair colour) and a Loot tab (the party purse and the party bag). Alt+N opens it too, with or without the button."
+    },
+    {
+      "key": "roster_button",
+      "type": "boolean",
+      "default": true,
+      "label": "Our Roster on the game's Companions button",
+      "description": "The Companions button in the game menu opens our Roster tab instead of the app's window: hire, summon, bench and part ways, with portraits. Off: the button opens the app's own window again."
+    }
+  ]
+}

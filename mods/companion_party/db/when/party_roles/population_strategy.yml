@@ -1,0 +1,918 @@
+# companion-party-overhaul: party roles in every fight (setting "party_roles"). 3.0.0.
+# One switch for what used to be seven (everyday roles, smart healing, smart casting, battle
+# mage, front line, packs/summons/targeting). The base table (db/population_strategy.yml) is
+# about bosses; this is the party in every fight, played the way players play.
+# 3.14.5: rules that step aside for a boss do so only for the 49 pre-re MVPs (Mob list, from
+# rathena db/pre-re/mob_db.yml MvpExp). Mini-bosses (Skeggiold, Randgris guards...) are boss
+# class too and used to switch this whole table off on maps full of them (Odin).
+#
+# THE SP BANK (damage dealers). Auto-attack is normal; SP is for the bad moments.
+#   steady   plain hits (melee, archers); casters cast their quick, cheap spells
+#   burst    a bad moment: 3+ monsters on the party, a monster on the Priest or the back
+#            line, someone under 50%, a boss; or SP at 90%+ in a fight (regen would go to
+#            waste). Skills and area spells come out to bring the numbers down. Back to
+#            steady after 4 s once it's under 3 monsters and SP is under 80%.
+#   dry      under 25% SP (20% while bursting): only what keeps people alive, until 50%
+#
+# KITING. Melee: 1-2 monsters, stand and fight. 3+ on one, or losing the trade: run them
+#   round the Priest (or you) so the others can work, and stand again after 10 s. Ranged:
+#   step back whenever a monster reaches them, and burst when there are 3+.
+#
+# HEALING (Acolyte, Priest). Heal is always the full level, and only where it isn't wasted:
+#   1 anyone under 50%: Heal at once        2 Kyrie on the tank being hit, then other melee,
+#   3 then the back line being hit           4 anyone under 80% (lost a fifth): Heal
+#   5 Safety Wall on a back-liner being hit  6 Blessing / Increase AGI renewals, Magnificat
+#   70 SP always kept for Resurrection.
+#
+# CASTING (Mage, Wizard, Sage). Squishy and bursty: crowd control first, fast spells to
+#   stop being swarmed, area spells to cut a pack down, bolts by element in between.
+#
+# PROTECT THE BACK LINE (the rule of thumb for every class): whatever hits the Priest, a
+#   caster or an archer is hit first (the target ladder), and each class uses its own tool:
+#   Swordman line Provoke (Crusader: Devotion on the Priest)   Blacksmith Hammer Fall
+#   Rogue Strip Weapon   Archer line Arrow Shower knockback   Gunslinger Cracker
+#   Hunter traps on the monster's path (Ankle Snare, Sandman; Claymore in a burst), never at random
+#   Mage line Frost Diver, Safety Wall, Ice Wall               Priest Kyrie, Safety Wall
+#
+# Rules named ct_* so they never replace the base table's. Priority bands as there:
+#   100+ survival, 80-99 boss mechanics, 40-79 the role's core, below 40 filler.
+
+Header:
+  Type: POPULATION_STRATEGY_DB
+  Version: 1
+
+Body:
+  - Mob: All
+    Jobs:
+      # === The SP bank: melee and archers ===================================================
+      - Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator, Archer, Gunslinger]
+        Build: ct_bank
+        Requires: { Role: [tank, attacker, none] }
+        Start: steady
+        Strategies:
+          - Name: steady
+            Rotation: false
+            Rules:
+              - Name: ct_bk_dry
+                When: self_sp_pct_lt25
+                Switch: dry
+              - Name: ct_bk_pack
+                Count: { Enemy: attacking, Range: 9, AtLeast: 3 }
+                Switch: burst
+              - Name: ct_bk_backline
+                Target: { Enemy: attacking, Job: [Priest, Mage, Archer, Gunslinger], NotSelf: true }
+                Switch: burst
+              - Name: ct_bk_hurt
+                Target: { Ally: lowest_hp }
+                When: ally_hp_pct_lt50
+                Switch: burst
+              - Name: ct_bk_boss
+                Present: { Enemy: boss }
+                Switch: burst
+              - Name: ct_bk_full
+                When: self_sp_pct_ge90
+                Present: { Enemy: attacking, Range: 9 }
+                Switch: burst
+          - Name: burst
+            Rotation: true
+            Rules:
+              - Name: ct_bk_spent
+                When: self_sp_pct_lt20
+                Switch: dry
+              - Name: ct_bk_calm
+                InStrategy: { AtLeast: 4000 }
+                Count: { Enemy: attacking, Range: 9, Below: 3 }
+                Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                When: self_sp_pct_lt80
+                Switch: steady
+          - Name: dry
+            Rotation: false
+            Disable: [ct_pk_hammerfall, ct_pk_brandish, ct_bowling_the_pack]
+            Rules:
+              - Name: ct_bk_rested
+                When: self_sp_pct_ge50
+                Switch: steady
+
+      # === Maximize Power: on for a fight, off after it (3.4.0) ===============================
+      # The engine keeps Maximize Power up like any self-buff (its row: "cast when not on"),
+      # in town and between fights, and never turns it off, though it drains SP and stops SP
+      # regen while on. Here it may only go on while monsters attack and SP is 40%+; the
+      # script (companion_life.txt, L_MaxPow) turns it off once no monster is near or nobody
+      # was hit for 20 s, or under 25% SP. No rule here casts it on purpose: a plan's own rules
+      # lift its Ban for the engine too (plans_allow), so the engine's row casts it, in fights only.
+      - Job: Blacksmith
+        Build: ct_maxpow
+        Start: idle
+        Strategies:
+          - Name: idle
+            Ban: [BS_MAXIMIZE]
+            Rules:
+              - Name: ct_mp_fight
+                Count: { Enemy: attacking, Range: 9, AtLeast: 1 }
+                When: self_sp_pct_ge40
+                Switch: fight
+          - Name: fight
+            Rules:
+              - Name: ct_mp_over
+                InStrategy: { AtLeast: 3000 }
+                Count: { Enemy: any, Range: 9, Below: 1 }
+                Switch: idle
+              - Name: ct_mp_low
+                When: self_sp_pct_lt25
+                Switch: idle
+
+      # === Who to hit: the back line first ===================================================
+      # The first rung that finds a monster wins (strategy.cpp: a SetTarget rule has nothing
+      # left to do once a higher one picked). Rungs 1-3 claim their monster, so two companions
+      # spread over two attackers of the healer. "assist me" (85) outranks all of this.
+      - Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator, Archer, Mage, Ninja, Gunslinger, Taekwon]
+        Build: ct_target
+        Requires: { Role: [tank, attacker, none] }
+        Rules:
+          - Name: ct_tg_healer
+            Priority: 60
+            Target: { Enemy: attacking, Job: Priest, NotSelf: true }
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            SetTarget: true
+            Claim: { Name: ct.tg, For: 3000 }
+          - Name: ct_tg_squishy
+            Priority: 59
+            Target: { Enemy: attacking, Job: [Mage, Archer, Gunslinger], NotSelf: true }
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            SetTarget: true
+            Claim: { Name: ct.tg, For: 3000 }
+          - Name: ct_tg_owner
+            Priority: 58
+            Target: { Enemy: attacking, Who: owner }
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            SetTarget: true
+            Claim: { Name: ct.tg, For: 3000 }
+          - Name: ct_tg_self
+            Priority: 57
+            Target: { Enemy: attacking, Who: self }
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            SetTarget: true
+          - Name: ct_tg_party
+            Priority: 52
+            Target: { Enemy: attacking }
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            SetTarget: true
+
+      # === Melee: kiting ====================================================================
+      - Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator]
+        Build: ct_front
+        Requires: { Role: [tank, attacker, none] }
+        Start: hold_line
+        Strategies:
+          - Name: hold_line
+            Rules:
+              - Name: ct_fl_swarmed
+                Count: { Enemy: attacking, Who: self, Range: 3, AtLeast: 3 }
+                InStrategy: { AtLeast: 4000 }
+                Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                Switch: kite
+              - Name: ct_fl_losing
+                Target: { Enemy: attacking, Who: self }
+                When: [self_hp_pct_lt50, enemy_hp_pct_ge50]
+                Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                Switch: kite
+          - Name: kite
+            Rules:
+              - Name: ct_fl_boss_here
+                Present: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                Switch: hold_line
+              - Name: ct_fl_settled
+                Count: { Enemy: attacking, Who: self, Range: 3, Below: 2 }
+                When: self_hp_pct_ge60
+                Switch: hold_line
+              - Name: ct_fl_kite_done
+                InStrategy: { AtLeast: 10000 }
+                When: self_hp_pct_ge45
+                Switch: hold_line
+              - Name: ct_fl_kite_healer
+                Priority: 62
+                Target: { Ally: nearest, Job: Priest, NotSelf: true, Range: 14 }
+                Kite: { Away: 3, Within: 6, Gap: 3 }
+              - Name: ct_fl_kite_owner
+                Priority: 61
+                Target: owner
+                When: master_distance_le9         # not a roamer: that would drag it back to you
+                Kite: { Away: 3, Within: 6, Gap: 3 }
+
+      # === Swordman line: peel and shield ====================================================
+      # Provoke what is on the Priest or a caster, with 40 SP kept (a Crusader with little INT
+      # emptied itself in a fight or two and then sat for minutes).
+      - Job: Swordman
+        Build: ct_peel
+        Requires: { Role: [tank, attacker, none] }
+        Rules:
+          - Name: ct_peel_provoke
+            Priority: 80
+            Cast: SM_PROVOKE
+            Target: { Enemy: attacking, Job: [Priest, Mage], NotSelf: true }
+            When: [not_enemy_provoke, self_sp_ge40]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            SetTarget: true
+            Claim: { Name: ct.provoke, For: 6000 }
+            Cooldown: 6000
+      - Job: Knight
+        Build: ct_pack
+        Requires: { Role: [tank, attacker, none] }
+        Rules:
+          - Name: ct_bowling_the_pack
+            Priority: 46
+            Cast: KN_BOWLINGBASH
+            Target: { Enemy: attacking }
+            Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 3 }
+            When: self_sp_pct_ge30
+            Cooldown: 2000
+          - Name: ct_pk_brandish
+            Priority: 47
+            Cast: KN_BRANDISHSPEAR
+            Target: { Enemy: attacking }
+            Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 3 }
+            When: self_sp_pct_ge30
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Cooldown: 2000
+      - Job: Crusader
+        Build: ct_shield
+        Requires: { Role: [tank, none] }
+        Rules:
+          # Take the healer's hits on itself: only the Priest (Job: Acolyte also matched a
+          # Champion owner, so Devotion went on the player), and only at full SP, so it is
+          # recast once per rest instead of every time the link breaks.
+          - Name: ct_devotion_the_healer
+            Priority: 66
+            Cast: CR_DEVOTION
+            Target: { Ally: missing, Status: SC_DEVOTION, Job: Priest, NotSelf: true, NotOwner: true }
+            When: [self_hp_pct_ge60, self_sp_pct_ge95]
+            Cooldown: 10000
+          - Name: ct_auto_guard
+            Priority: 65
+            Cast: CR_AUTOGUARD
+            Target: self
+            When: [self_targeted, not_self_autoguard, self_sp_ge60]
+          - Name: ct_reflect_shield
+            Priority: 64
+            Cast: CR_REFLECTSHIELD
+            Target: self
+            Count: { Enemy: attacking, Who: self, AtLeast: 2 }
+            When: [not_self_reflectshield, self_sp_ge150]
+
+      # === Merchant and Thief lines: their tools for the back line ==========================
+      - Job: Blacksmith
+        Build: ct_pack
+        Requires: { Role: [tank, attacker, none] }
+        Rules:
+          - Name: ct_pk_hammer_guard
+            Priority: 48
+            Cast: BS_HAMMERFALL
+            Target: { Enemy: attacking, Job: [Priest, Mage, Archer, Gunslinger], NotSelf: true }
+            When: [not_enemy_stun, self_sp_ge40]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Cooldown: 4000
+          - Name: ct_pk_hammerfall
+            Priority: 47
+            Cast: BS_HAMMERFALL
+            Target: { Enemy: attacking }
+            Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 3 }
+            When: [not_enemy_stun, self_sp_ge40]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Cooldown: 4000
+      - Job: Rogue
+        Build: ct_pack
+        Requires: { Role: [tank, attacker, none] }
+        Rules:
+          - Name: ct_rg_divest_guard
+            Priority: 48
+            Cast: RG_STRIPWEAPON
+            Target: { Enemy: attacking, Job: [Priest, Mage], NotSelf: true }
+            When: [not_enemy_stripweapon, self_sp_pct_ge30]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Claim: { Name: ct.divest, For: 15000 }
+            Cooldown: 6000
+
+      # === Archers and Gunslingers: ranged kiting ============================================
+      - Job: [Archer, Gunslinger]
+        Build: ct_ranged
+        Requires: { Role: [attacker, none] }
+        Rules:
+          # Something reached it: step back and keep shooting (with or without a tank).
+          - Name: ct_rng_step_back
+            Priority: 61
+            Target: { Enemy: attacking, Who: self, Range: 2 }
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            KeepDistance: 4
+            Cooldown: 3000
+      - Job: Archer
+        Build: ct_shower
+        Requires: { Role: [attacker, none] }
+        Rules:
+          # Arrow Shower's knockback (2 cells) off the Priest or a caster, then off the melee.
+          - Name: ct_shower_off_back
+            Priority: 49
+            Cast: AC_SHOWER
+            Target: { Enemy: attacking, Job: [Priest, Mage], NotSelf: true }
+            When: self_sp_pct_ge20
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Cooldown: 2000
+          - Name: ct_shower_off_front
+            Priority: 47
+            Cast: AC_SHOWER
+            Target: { Enemy: attacking, Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator] }
+            Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 2 }
+            When: self_sp_pct_ge20
+            Cooldown: 1500
+      - Job: Gunslinger
+        Build: ct_shower
+        Requires: { Role: [attacker, none] }
+        Rules:
+          - Name: ct_gs_cracker
+            Priority: 48
+            Cast: GS_CRACKER
+            Target: { Enemy: attacking, Job: [Priest, Mage], NotSelf: true }
+            When: [not_enemy_stun, self_sp_pct_ge20]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Cooldown: 3000
+
+      # === Hunter and Sniper: traps with a purpose ===========================================
+      # Traps are the Hunter's Safety Wall: laid where a monster is about to walk, never at
+      # random. Every rule needs a monster on the party, so nothing is laid in town or while
+      # waiting; each costs a Trap (Companion inventory on) and has its own cooldown.
+      #   rAthena won't put a trap on a cell someone stands on, so each one is aimed a cell
+      #   off the monster (Aim): on the line it walks to reach the Hunter or the one it chases.
+      # The plan below (ct_trap_kit) keeps the engine itself from laying any: its Hunter and
+      # Sniper lists lay Skid Trap, Sandman, Flasher, Shockwave and Blast Mine at their own
+      # feet every 20-30 s as if they were buffs, and roll Claymore, Freezing Trap, Ankle
+      # Snare and Land Mine in every fight. Allow binds only what the engine picks itself, so
+      # these rules (and the "trap" order) still lay theirs. It can't sit in this plan: a
+      # plan never limits the skills its own rules cast.
+      - Job: Hunter
+        Build: ct_trapper
+        Rules:
+          # 3.14.5: rAthena won't lay a trap on or next to ANY character (UF_NOFOOTSET: the
+          # trace said "the cell is taken: Serawen stands too near it"), so every trap aimed 1
+          # cell from the Hunter or from a monster was refused, every time. Now they only go
+          # down for something still on its way (4+ cells off), 2 cells out toward it: it walks
+          # into the trap, and nobody stands beside the cell. Up close: arrows, no trap.
+          # Kiting: something comes at the Hunter (it steps back first, ct_rng_step_back).
+          - Name: ct_trap_guard_self
+            Priority: 56
+            Cast: HT_ANKLESNARE
+            Target: { Enemy: attacking, Who: self, Range: 9 }
+            Aim: { Cells: 2, From: self }
+            When: [not_enemy_ankle, enemy_distance_ge4]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Consume: true
+            Claim: { Name: ct.snare, For: 8000 }
+            Cooldown: 5000
+          # Coming for the back line (the Priest or a caster) and still 4+ cells from the
+          # Hunter: a snare 2 cells in front of it, on its way in.
+          - Name: ct_trap_guard_back
+            Priority: 55
+            Cast: HT_ANKLESNARE
+            Target: { Enemy: attacking, Job: [Priest, Mage], NotSelf: true, Range: 9 }   # Job: Acolyte also matched a Monk/Champion
+            Aim: { Cells: 2, From: target, Lead: true }
+            When: [not_enemy_ankle, enemy_distance_ge4]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Consume: true
+            Claim: { Name: ct.snare, For: 8000 }
+            Cooldown: 6000
+          # Two or more coming together: Sandman (5x5 sleep) in their path when one steps in.
+          - Name: ct_trap_sleep_the_pack
+            Priority: 54
+            Cast: HT_SANDMAN
+            Target: { Enemy: attacking, Range: 9 }
+            Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 2 }
+            Aim: { Cells: 2, From: self }
+            When: [not_enemy_sleep, enemy_distance_ge4, self_sp_pct_ge20]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Consume: true
+            Claim: { Name: ct.sandman, For: 10000 }
+            Cooldown: 10000
+          # Burst: 3+ bunched up and coming. Claymore (fire, 5x5) in their path, the Hunter's
+          # share of the burst; bosses too.
+          - Name: ct_trap_claymore_the_pack
+            Priority: 45
+            Cast: HT_CLAYMORETRAP
+            Target: { Enemy: attacking, Range: 9 }
+            Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 3 }
+            Aim: { Cells: 2, From: self }
+            When: [enemy_distance_ge4, self_sp_pct_ge30]
+            Consume: true
+            Claim: { Name: ct.claymore, For: 6000 }
+            Cooldown: 4000
+      - Job: Hunter
+        Build: ct_trap_kit
+        Allow: [AC_DOUBLE, AC_SHOWER, AC_CHARGEARROW, AC_CONCENTRATION, HT_BLITZBEAT, HT_DETECTING,
+                SN_SHARPSHOOTING, SN_FALCONASSAULT, SN_WINDWALK, SN_SIGHT]
+
+      # === Out of ammo (3.14.5, the user's design) =============================================
+      # A bow or gun with an empty ammo slot: the script (npc/companion_life.txt) puts the
+      # harmless Reuse_Limit_Luxanima on it each tick and says once "I'm out of arrows/bullets".
+      # Every bow and gun skill needs ammo in pre-re; these don't, so they are spammed instead:
+      # a cast the engine refuses (still in its delay, no SP, no coin) passes to the next rule.
+      #   Sniper: Falcon Assault (25 falcon hits' worth in 4 s, range 9), at bosses too. Blitz
+      #   Beat (5 hits in 2.5 s, range 5) only when SP is short of Falcon Assault's 46.
+      #   Hunter: Blitz Beat. Gunslinger: Magical Bullet on a coin, Flip the Coin with none.
+      #   Archer: nothing works without arrows; it stays back as before.
+      - Job: Hunter
+        Build: ct_dry_falcon
+        Rules:
+          - Name: ct_dry_falcon_assault
+            Priority: 57
+            Cast: SN_FALCONASSAULT
+            Target: { Enemy: attacking, Range: 9 }
+            When: self_reuse_limit_luxanima
+          - Name: ct_dry_falcon_assault_yours
+            Priority: 57
+            Cast: SN_FALCONASSAULT
+            Target: { Enemy: target_of, Who: owner, Range: 9 }
+            When: self_reuse_limit_luxanima
+          - Name: ct_dry_blitz
+            Priority: 53
+            Cast: HT_BLITZBEAT
+            Target: { Enemy: attacking, Range: 5 }
+            When: self_reuse_limit_luxanima
+          - Name: ct_dry_blitz_yours
+            Priority: 53
+            Cast: HT_BLITZBEAT
+            Target: { Enemy: target_of, Who: owner, Range: 5 }
+            When: self_reuse_limit_luxanima
+      - Job: Gunslinger
+        Build: ct_dry_coin
+        Rules:
+          - Name: ct_dry_magic_bullet
+            Priority: 57
+            Cast: GS_MAGICALBULLET
+            Target: { Enemy: attacking, Range: 9 }
+            When: self_reuse_limit_luxanima
+          - Name: ct_dry_magic_bullet_yours
+            Priority: 57
+            Cast: GS_MAGICALBULLET
+            Target: { Enemy: target_of, Who: owner, Range: 9 }
+            When: self_reuse_limit_luxanima
+          - Name: ct_dry_flip_coin
+            Priority: 56
+            Cast: GS_GLITTERING
+            Target: self
+            When: self_reuse_limit_luxanima
+            Present: { Enemy: attacking, Range: 14 }
+
+      # === Healers ===========================================================================
+      - Job: [Acolyte, Priest]
+        Exact: true
+        Build: ct_heal
+        Requires: { Role: [support, none] }
+        Rules:
+          - Name: ct_heal_now
+            Priority: 90
+            Cast: AL_HEAL
+            Level: 10
+            Target: { Ally: lowest_hp }
+            When: [ally_hp_pct_lt50, self_sp_ge70]
+          - Name: ct_kyrie_tank
+            Priority: 88
+            Cast: PR_KYRIE
+            Target: { Ally: attacked, Job: Swordman }
+            When: [not_ally_kyrie, not_ally_assumptio, self_sp_ge90]
+            Claim: { Name: ct.kyrie, For: 4000 }
+            Cooldown: 3000
+          - Name: ct_kyrie_melee
+            Priority: 87
+            Cast: PR_KYRIE
+            Target: { Ally: attacked, Job: [Thief, Merchant, Monk, Star_Gladiator, Taekwon] }
+            When: [not_ally_kyrie, not_ally_assumptio, self_sp_ge90]
+            Claim: { Name: ct.kyrie, For: 4000 }
+            Cooldown: 3000
+          - Name: ct_kyrie_back
+            Priority: 86
+            Cast: PR_KYRIE
+            Target: { Ally: attacked, Job: [Priest, Mage, Archer, Gunslinger, Ninja] }
+            When: [not_ally_kyrie, not_ally_assumptio, self_sp_ge90]
+            Claim: { Name: ct.kyrie, For: 4000 }
+            Cooldown: 3000
+          - Name: ct_heal_hurt
+            Priority: 85
+            Cast: AL_HEAL
+            Level: 10
+            Target: { Ally: lowest_hp }
+            When: [ally_hp_pct_lt80, self_sp_ge70]
+          - Name: ct_wall_back
+            Priority: 84
+            Cast: MG_SAFETYWALL
+            Target: { Ally: attacked, Job: [Priest, Mage, Archer, Gunslinger] }
+            Field: { Skill: MG_SAFETYWALL, Owner: party, At: target, Range: 0, Below: 1 }
+            When: [not_ally_safetywall, self_sp_ge120]
+            Consume: true
+            Cooldown: 6000
+          # Blessing and Increase AGI renewed a few seconds before they run out,
+          # one healer per member.
+          - Name: ct_renew_blessing
+            Priority: 43
+            Cast: AL_BLESSING
+            Target: { Ally: missing, Status: SC_BLESSING, Expiring: 8000 }
+            When: self_sp_pct_ge25
+            Claim: { Name: ct.bless, For: 4000 }
+            Cooldown: 1500
+          - Name: ct_renew_agi
+            Priority: 42
+            Cast: AL_INCAGI
+            Target: { Ally: missing, Status: SC_INCREASEAGI, Expiring: 8000 }
+            When: self_sp_pct_ge25
+            Claim: { Name: ct.agi, For: 4000 }
+            Cooldown: 1500
+          # Nothing on it: keep three cells off the fight, in the back row.
+          - Name: ct_healer_back_row
+            Priority: 35
+            When: not_self_targeted
+            Target: { Enemy: attacking, Range: 14 }
+            KeepDistance: 3
+            Cooldown: 2500
+          # Between fights, with SP to spare: Magnificat for everyone's SP.
+          - Name: ct_magnificat
+            Priority: 30
+            Cast: PR_MAGNIFICAT
+            Target: self
+            When: [not_self_magnificat, self_sp_ge100]
+            Absent: { Enemy: attacking, Range: 14 }
+            OnePerParty: true
+            Cooldown: 30000
+      # 3.14.5 (the user's call): Magnus only on a real pack, never at an MVP. 2026-11-21
+      # (user): 5+ undead or demons within 3 cells of the target (its 7x7), whatever her
+      # party role. The engine's own rotation (population_skill_db: Magnus at any 2+
+      # monsters) is kept off it by ct_pk_rotation below, not by a Ban here: the engine
+      # skips a plan's whole Ban for a skill its own rules name (plans_allow, plan.own), so
+      # a Ban in this plan did nothing, and a Ban anywhere else would stop these rules too.
+      - Job: Priest
+        Build: ct_pack
+        Rules:
+          - Name: ct_pk_magnus_undead
+            Priority: 45
+            Cast: PR_MAGNUS
+            Target: { Enemy: attacking, Race: Undead }
+            Count: { Enemy: attacking, Race: Undead, Around: target, Range: 3, AtLeast: 5 }
+            When: self_sp_pct_ge60
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Consume: true
+            Cooldown: 8000
+          - Name: ct_pk_magnus_demon
+            Priority: 45
+            Cast: PR_MAGNUS
+            Target: { Enemy: attacking, Race: Demon }
+            Count: { Enemy: attacking, Race: Demon, Around: target, Range: 3, AtLeast: 5 }
+            When: self_sp_pct_ge60
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Consume: true
+            Cooldown: 8000
+          - Name: ct_pk_magnus_undead_element
+            Priority: 45
+            Cast: PR_MAGNUS
+            Target: { Enemy: attacking, Element: Undead }
+            Count: { Enemy: attacking, Element: Undead, Around: target, Range: 3, AtLeast: 5 }
+            When: self_sp_pct_ge60
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Consume: true
+            Cooldown: 8000
+
+      # 2026-11-21: the engine's own rotation and buffs may use every Priest skill but
+      # Magnus (an Allow binds only the engine's choices, never a rule, and this plan names
+      # no skill of its own). The list is population_skill_db's Priest / High Priest rows,
+      # plus Teleport, Warp Portal, Holy Water, Resurrection and Meditatio.
+      - Job: Priest
+        Build: ct_pk_rotation
+        Allow: [AL_ANGELUS, AL_BLESSING, AL_CRUCIS, AL_CURE, AL_DECAGI, AL_HEAL, AL_HOLYLIGHT, AL_HOLYWATER,
+                AL_INCAGI, AL_PNEUMA, AL_RUWACH, AL_TELEPORT, AL_WARP, ALL_RESURRECTION, MG_SAFETYWALL,
+                PR_ASPERSIO, PR_BENEDICTIO, PR_GLORIA, PR_IMPOSITIO, PR_KYRIE, PR_LEXAETERNA, PR_LEXDIVINA,
+                PR_MAGNIFICAT, PR_SANCTUARY, PR_SLOWPOISON, PR_STRECOVERY, PR_SUFFRAGIUM, PR_TURNUNDEAD,
+                HP_ASSUMPTIO, HP_BASILICA, HP_MEDITATIO]
+
+      # === Casters: Mage, Wizard, Sage ======================================================
+      # They don't hit with a rod (base table), so "steady" for them is their quick spells.
+      - Job: Mage
+        Build: ct_caster
+        Requires: { Role: [attacker, none] }
+        Rotation: false                 # only the spells named here
+        Start: steady
+        Rules:
+          - Name: ct_cs_wall_self
+            Priority: 70
+            Cast: MG_SAFETYWALL
+            Target: self
+            When: [melee_attacked, not_self_safetywall, self_sp_ge40]
+            Consume: true
+            Cooldown: 4000
+          - Name: ct_ir_freeze             # break a dangerous cast (a frozen monster stops casting)
+            Priority: 69
+            Cast: MG_FROSTDIVER
+            Target: { Enemy: casting, Skill: [AL_HEAL, NPC_SUMMONSLAVE, NPC_CALLSLAVE, NPC_SUMMONMONSTER, NPC_DARKBREATH, NPC_DARKSTRIKE, NPC_EARTHQUAKE, WZ_HEAVENDRIVE, WZ_STORMGUST, WZ_METEOR, WZ_VERMILION, WZ_JUPITEL, MG_THUNDERSTORM] }
+            When: not_enemy_freeze
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Claim: { Name: ct.interrupt, For: 2000 }
+          - Name: ct_cs_wall_priest
+            Priority: 68
+            Cast: MG_SAFETYWALL
+            Target: { Ally: attacked, Job: Priest, NotSelf: true }
+            Field: { Skill: MG_SAFETYWALL, Owner: party, At: target, Range: 0, Below: 1 }
+            When: self_sp_ge40
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Consume: true
+            OnePerParty: true
+            Cooldown: 5000
+          - Name: ct_cs_freeze_ally
+            Priority: 67
+            Cast: MG_FROSTDIVER
+            Target: { Enemy: attacking, Job: [Priest, Archer, Mage, Gunslinger], NotSelf: true }
+            When: [not_enemy_freeze, self_sp_ge30]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Claim: { Name: ct.freeze, For: 4000 }
+            Cooldown: 1500
+          - Name: ct_cs_freeze_self
+            Priority: 66
+            Cast: MG_FROSTDIVER
+            Target: { Enemy: attacking, Who: self }
+            When: [melee_attacked, not_enemy_freeze, self_sp_ge30]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Claim: { Name: ct.freeze, For: 4000 }
+            Cooldown: 2000
+          - Name: ct_cs_quick
+            Priority: 65
+            Cast: MG_SOULSTRIKE
+            Target: { Enemy: attacking, Who: self }
+            When: [melee_attacked, self_sp_ge60]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Cooldown: 1200
+          - Name: ct_cs_icewall
+            Priority: 60
+            Cast: WZ_ICEWALL
+            Target: { Enemy: attacking, Who: self }
+            Aim: { Cells: 3 }
+            Field: { Skill: WZ_ICEWALL, Owner: self, Range: 5, Below: 1 }
+            When: self_sp_pct_ge30
+            Absent: { Ally: nearest, Job: Swordman, NotSelf: true, Range: 5 }
+            Count: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA], Range: 14, Below: 1 }
+            Cooldown: 3000
+          - Name: ct_cs_firewall
+            Priority: 59
+            Cast: MG_FIREWALL
+            Target: { Enemy: attacking, Who: self }
+            Aim: { Cells: 2, From: target, Lead: true }
+            Field: { Skill: MG_FIREWALL, Owner: self, Range: 9, Below: 1 }
+            When: [self_sp_pct_ge30, enemy_distance_ge3]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Cooldown: 4000
+          # Nearly dead: a small bolt by element, not a 7-second one.
+          - Name: ct_cs_finisher
+            Priority: 45
+            Cast: [MG_COLDBOLT, MG_FIREBOLT, MG_LIGHTNINGBOLT, WZ_EARTHSPIKE]
+            Level: 3
+            Target: { Enemy: attacking }
+            When: [enemy_hp_pct_lt20, self_sp_ge40]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+          - Name: ct_cs_bolt
+            Priority: 43
+            Cast: [MG_COLDBOLT, MG_FIREBOLT, MG_LIGHTNINGBOLT, WZ_EARTHSPIKE]
+            Target: { Enemy: attacking }
+            When: self_sp_pct_ge25
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+        Strategies:
+          - Name: steady
+            Rules:
+              - Name: ct_cs_dry
+                When: self_sp_pct_lt25
+                Switch: dry
+              - Name: ct_cs_pack
+                Count: { Enemy: attacking, Range: 9, AtLeast: 3 }
+                Switch: burst
+              - Name: ct_cs_backline
+                Target: { Enemy: attacking, Job: [Priest, Mage, Archer, Gunslinger] }
+                Switch: burst
+              - Name: ct_cs_hurt
+                Target: { Ally: lowest_hp }
+                When: ally_hp_pct_lt50
+                Switch: burst
+              - Name: ct_cs_full
+                When: self_sp_pct_ge90
+                Present: { Enemy: attacking, Range: 9 }
+                Switch: burst
+          - Name: burst
+            Rules:
+              - Name: ct_cs_spent
+                When: self_sp_pct_lt20
+                Switch: dry
+              - Name: ct_cs_calm
+                InStrategy: { AtLeast: 4000 }
+                Count: { Enemy: attacking, Range: 9, Below: 3 }
+                When: self_sp_pct_lt80
+                Switch: steady
+              - Name: ct_cs_quagmire
+                Priority: 58
+                Cast: WZ_QUAGMIRE
+                Target: { Enemy: attacking }
+                Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 3 }
+                When: not_enemy_quagmire
+                Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                Cooldown: 6000
+              # 3+ bunched: the area spell by element (Lord of Vermilion wind, Storm Gust water,
+              # Meteor Storm fire, Heaven's Drive earth; a Mage's Fire Ball / Thunder Storm).
+              - Name: ct_cs_aoe
+                Priority: 57
+                Cast: [WZ_VERMILION, WZ_STORMGUST, WZ_METEOR, WZ_HEAVENDRIVE, MG_FIREBALL, MG_THUNDERSTORM]
+                Target: { Enemy: attacking }
+                Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 3 }
+                Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                Cooldown: 3000
+              # Jupitel Thunder: 12 hits, no delay, pushes it away.
+              - Name: ct_cs_jupitel
+                Priority: 56
+                Cast: WZ_JUPITEL
+                Target: { Enemy: attacking, Who: self }
+                Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                Cooldown: 2000
+              - Name: ct_cs_jupitel_priest
+                Priority: 55
+                Cast: WZ_JUPITEL
+                Target: { Enemy: attacking, Job: Priest }
+                Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+                Cooldown: 2000
+          - Name: dry
+            Disable: [ct_cs_bolt, ct_cs_finisher, ct_cs_icewall, ct_cs_firewall, ct_cs_quick]
+            Rules:
+              - Name: ct_cs_rested
+                When: self_sp_pct_ge50
+                Switch: steady
+
+      # Summons (any monster, bosses too: the boss plans name only Phreeoni's): the area spell
+      # on the summoner once 3 slaves stand round it, or on 3+ bunched slaves.
+      - Job: Mage
+        Build: ct_summons
+        Rules:
+          - Name: ct_sm_summon_slave
+            Priority: 82
+            On: { Event: casts, Skill: NPC_SUMMONSLAVE, Within: 8000 }
+            Cast: [WZ_VERMILION, WZ_STORMGUST, WZ_METEOR, WZ_HEAVENDRIVE, MG_FIREBALL, MG_THUNDERSTORM]
+            Target: source
+            Count: { Enemy: slaves, Around: target, Range: 5, AtLeast: 3 }
+            When: self_sp_pct_ge30
+          - Name: ct_sm_call_slave
+            Priority: 82
+            On: { Event: casts, Skill: NPC_CALLSLAVE, Within: 8000 }
+            Cast: [WZ_VERMILION, WZ_STORMGUST, WZ_METEOR, WZ_HEAVENDRIVE, MG_FIREBALL, MG_THUNDERSTORM]
+            Target: source
+            Count: { Enemy: slaves, Around: target, Range: 5, AtLeast: 3 }
+            When: self_sp_pct_ge30
+          - Name: ct_sm_summon_monster
+            Priority: 82
+            On: { Event: casts, Skill: NPC_SUMMONMONSTER, Within: 8000 }
+            Cast: [WZ_VERMILION, WZ_STORMGUST, WZ_METEOR, WZ_HEAVENDRIVE, MG_FIREBALL, MG_THUNDERSTORM]
+            Target: source
+            Count: { Enemy: any, Around: target, Range: 5, AtLeast: 3 }
+            When: self_sp_pct_ge30
+          - Name: ct_sm_slaves
+            Priority: 49
+            Cast: [WZ_VERMILION, WZ_STORMGUST, WZ_METEOR, WZ_HEAVENDRIVE, MG_FIREBALL, MG_THUNDERSTORM]
+            Target: { Enemy: slaves }
+            Count: { Enemy: slaves, Around: target, Range: 3, AtLeast: 3 }
+            When: self_sp_pct_ge30
+            Cooldown: 4000
+
+      # Archers break a dangerous cast with Double Strafe.
+      - Job: Archer
+        Build: ct_interrupt
+        Rules:
+          - Name: ct_ir_strafe
+            Priority: 70
+            Cast: AC_DOUBLE
+            Target: { Enemy: casting, Skill: [AL_HEAL, NPC_SUMMONSLAVE, NPC_CALLSLAVE, NPC_SUMMONMONSTER, NPC_DARKBREATH, NPC_DARKSTRIKE, NPC_EARTHQUAKE, WZ_HEAVENDRIVE, WZ_STORMGUST, WZ_METEOR, WZ_VERMILION, WZ_JUPITEL, MG_THUNDERSTORM] }
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+            Claim: { Name: ct.interrupt, For: 2000 }
+
+      # Ninjas: the spells. Untick the spells in the companion's skills for a throwing
+      # (physical) Ninja and these rules no longer exist for it.
+      - Job: Ninja
+        Build: ct_nj
+        Requires: { Role: [attacker, none], Skills: [NJ_HYOUSENSOU] }
+        Rules:
+          - Name: ct_nj_pack
+            Priority: 46
+            Cast: NJ_BAKUENRYU
+            Target: { Enemy: attacking }
+            Count: { Enemy: attacking, Around: target, Range: 2, AtLeast: 3 }
+            When: self_sp_pct_ge30
+            Consume: true
+            Cooldown: 3000
+          - Name: ct_nj_finisher
+            Priority: 45
+            Cast: [NJ_HYOUSENSOU, NJ_KOUENKA, NJ_HUUJIN]
+            Level: 3
+            Target: { Enemy: attacking }
+            When: [enemy_hp_pct_lt20, self_sp_ge30]
+            Absent: { Enemy: boss, Mob: [OSIRIS, BAPHOMET, DOPPELGANGER, MISTRESS, GOLDEN_BUG, ORK_HERO, DRAKE, EDDGA, MAYA, MOONLIGHT, PHARAOH, PHREEONI, ORC_LORD, KNIGHT_OF_WINDSTORM, GARM, DARK_LORD, TURTLE_GENERAL, LORD_OF_DEATH, DRACULA, DARK_SNAKE_LORD, INCANTATION_SAMURAI, AMON_RA, TAO_GUNKA, RSX_0806, BACSOJIN_, B_SEYREN, B_EREMES, B_HARWORD, B_MAGALETA, B_SHECIL, B_KATRINN, B_YGNIZEM, APOCALIPS_H, LADY_TANEE, THANATOS, DETALE, KIEL_, RANDGRIS, GLOOMUNDERNIGHT, KTULLANUX, ATROCE, IFRIT, FALLINGBISHOP, BEELZEBUB_, GOPINICH, MOROCC_, KUBLIN, S_NYDHOG, BOITATA] }
+          - Name: ct_nj_spell
+            Priority: 44
+            Cast: [NJ_HYOUSENSOU, NJ_KOUENKA, NJ_HUUJIN]
+            Target: { Enemy: attacking }
+            When: [self_sp_pct_ge20, self_sp_ge60]
+
+  # Fire Wall does little to Fire monsters.
+  - Mob: { Element: Fire }
+    Jobs:
+      - Job: Mage
+        Build: ct_caster
+        Disable: [ct_cs_firewall]
+
+  # --- Sages: the element the monster is weak to, on the melee's weapons -------------
+  - Mob: { Element: Earth }
+    Jobs:
+      - Job: Sage
+        Rules:
+          - Name: ct_endow_fire
+            Priority: 55
+            Cast: SA_FLAMELAUNCHER
+            Target: { Ally: missing, Status: SC_FIREWEAPON, Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator], Expiring: 20000 }
+            When: self_sp_ge80
+            Consume: true
+            Claim: { Name: ct.endow, For: 6000 }
+            Cooldown: 3000
+  - Mob: { Element: Fire }
+    Jobs:
+      - Job: Sage
+        Rules:
+          - Name: ct_endow_water
+            Priority: 55
+            Cast: SA_FROSTWEAPON
+            Target: { Ally: missing, Status: SC_WATERWEAPON, Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator], Expiring: 20000 }
+            When: self_sp_ge80
+            Consume: true
+            Claim: { Name: ct.endow, For: 6000 }
+            Cooldown: 3000
+  - Mob: { Element: Water }
+    Jobs:
+      - Job: Sage
+        Rules:
+          - Name: ct_endow_wind
+            Priority: 55
+            Cast: SA_LIGHTNINGLOADER
+            Target: { Ally: missing, Status: SC_WINDWEAPON, Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator], Expiring: 20000 }
+            When: self_sp_ge80
+            Consume: true
+            Claim: { Name: ct.endow, For: 6000 }
+            Cooldown: 3000
+  - Mob: { Element: Wind }
+    Jobs:
+      - Job: Sage
+        Rules:
+          - Name: ct_endow_earth
+            Priority: 55
+            Cast: SA_SEISMICWEAPON
+            Target: { Ally: missing, Status: SC_EARTHWEAPON, Job: [Swordman, Thief, Merchant, Monk, Star_Gladiator], Expiring: 20000 }
+            When: self_sp_ge80
+            Consume: true
+            Claim: { Name: ct.endow, For: 6000 }
+            Cooldown: 3000
+
+  # --- At a boss: everyone gives what their class has --------------------------------
+  - Mob: Boss
+    Jobs:
+      - Job: Blacksmith
+        Rules:
+          - Name: ct_smith_adrenaline
+            Priority: 52
+            Cast: BS_ADRENALINE
+            Target: self
+            When: not_self_adrenaline
+          - Name: ct_smith_weapon_perfection
+            Priority: 51
+            Cast: BS_WEAPONPERFECT
+            Target: self
+            When: [not_self_weaponperfection, self_sp_pct_ge40]
+          - Name: ct_smith_overthrust
+            Priority: 50
+            Cast: BS_OVERTHRUST
+            Target: self
+            When: [not_self_overthrust, self_sp_pct_ge40]
+      - Job: Rogue
+        Rules:
+          - Name: ct_rogue_divest
+            Priority: 51
+            Cast: RG_STRIPWEAPON
+            Target: { Enemy: boss }
+            When: [not_enemy_stripweapon, self_sp_pct_ge30]
+            Claim: { Name: ct.divest, For: 15000 }
+            Cooldown: 8000
+      - Job: Bard
+        Rules:
+          - Name: ct_bard_bragi
+            Priority: 50
+            Cast: BA_POEMBRAGI
+            Target: self
+            When: self_sp_pct_ge40
+            Cooldown: 120000
+      - Job: Dancer
+        Rules:
+          - Name: ct_dancer_humming
+            Priority: 50
+            Cast: DC_HUMMING
+            Target: self
+            When: self_sp_pct_ge40
+            Cooldown: 120000
